@@ -175,3 +175,20 @@ def test_a_clipboard_clean_up_that_hangs_still_closes_the_browser():
 ], ids=["headless", "headed", "electron", "remote browser claimed headless"])
 def test_only_a_headless_browser_it_launches_keeps_its_own_clipboard(config, host):
     assert Playwright(config).uses_host_clipboard() is host
+
+
+@pytest.mark.parametrize(("config", "grants"), [
+    ({"capabilities": {"headless": True}}, True),
+    ({"capabilities": {}}, False),
+    ({"capabilities": {"headless": True, "app": "app.js"}}, False),
+    ({"url": "ws://browser.example:3000", "capabilities": {"headless": True}}, False),
+    ({"capabilities": {"browser": "webkit", "headless": True}}, False),
+], ids=["headless chromium", "headed", "electron", "remote claimed headless", "headless webkit"])
+def test_startup_clipboard_write_grant_only_for_headless_chromium_optics_launches(config, grants):
+    driver = Playwright(config)
+    context = Context([])
+    driver._context = context
+
+    asyncio.run(driver._allow_page_copies())
+
+    assert ([(["clipboard-write"], None)] if grants else []) == context.grants

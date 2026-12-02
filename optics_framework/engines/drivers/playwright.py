@@ -317,8 +317,13 @@ class Playwright(DriverInterface):
         self._follow_pages()
 
     async def _allow_page_copies(self):
-        """Headless Chromium refuses the copy a page makes on a click, which a headed one allows; grant it the same."""
-        if self._setting("browser", "chromium") != "chromium":
+        """Headless Chromium refuses the copy a page makes on a click; grant write only there.
+
+        A headed, Electron, or ``url`` session shares the machine's clipboard. Granting
+        ``clipboard-write`` at start would let any secure page overwrite it without the
+        click gesture, and would bypass ``refuse_host_clipboard`` (keywords only).
+        """
+        if self._setting("browser", "chromium") != "chromium" or self.uses_host_clipboard():
             return
         try:
             await self._context.grant_permissions(["clipboard-write"])
