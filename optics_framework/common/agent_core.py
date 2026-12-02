@@ -713,10 +713,6 @@ class Recorder:
                 if name in p.targets:
                     values[name] = _var(self._element(n, *p.targets[name]))
                 elif secret and name == VALUE_PARAMS.get(call.keyword):
-                    ref = whole_var_name(value)
-                    if ref and ref in self.secrets:
-                        values[name] = _var(ref)
-                        continue
                     held = secret_element(self.elements, self.secrets, hint, value, self.existing)
                     self._notes.append((n, (
                         f"replace {REDACTED} for {held} before running: "
@@ -963,7 +959,7 @@ class AgentSession:
         """Prepare, guard, run, settle, judge and record one action; a failed keyword is a step, not a raise."""
         before = self.refs.latest or await self._read()
         # A name this run recorded, such as a marked clipboard value, is as valid as a session one.
-        known = None if self.elements is None else {**self.recorder.existing, **self.recorder.elements, **self.elements}
+        known = None if self.elements is None else self._known_element_names()
         p = prepare(action, self.refs, self.keywords, known)
         key = self._guard_loop(p)
         named = None
@@ -1019,17 +1015,16 @@ class AgentSession:
         if not written:
             return False
         known = self._known_element_names()
+        clipboard = bool(_value(p.calls, {"set_clipboard_text": "text"})) and not typed
         name = whole_var_name(written)
         if name and name in known:
             payload = (self._element_values(name) or [written])[0]
-            clipboard = bool(_value(p.calls, {"set_clipboard_text": "text"})) and not typed
             if name in self.recorder.secrets or is_secret_value(payload) or (
                 not clipboard and typed_secret(into, payload, known)
             ):
                 mask_typed_secret(utils.strip_sensitive_prefix(payload))
             return False
-        clipboard = _value(p.calls, {"set_clipboard_text": "text"})
-        if clipboard and not typed:
+        if clipboard:
             secret = is_secret_value(written)
         else:
             secret = typed_secret(into, written, known) or is_secret_value(written)
